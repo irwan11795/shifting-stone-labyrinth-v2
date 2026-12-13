@@ -1,7 +1,7 @@
-// SHIFTING STONE LABYRINTH — walls move every 8 steps, 20 mazes, rotating gates, timed runs.
-// Top-down parchment maze: full maze visible, exit marked, map fills %, rival KORVAK races you.
+// VOIDSHIFT LABYRINTH — walls move every 8 steps, 20 mazes, rotating gates, timed runs.
+// Dark indigo top-down maze: full maze visible, EXIT beam marked, map charted %, rival KORVAK races you.
 const cv=document.getElementById('game'),ctx=cv.getContext('2d');
-const W=1536,H=960,COLS=25,ROWS=17,CW=36,CH=42,OX=208,OY=108;
+const W=1280,H=800,COLS=25,ROWS=17,CW=35,CH=35,OX=16,OY=96;
 const params=new URLSearchParams(location.search),shot=params.get('shot');
 function rng(seed){let s=seed>>>0||1;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
 const MAZES=Array.from({length:20},(_,i)=>({name:['Sun Court','Broken Arcade','Twin Wells','Amber Steps','Cracked Dome','Gate Market','Stone Choir','Dry Canal','Pillar Yard','Sunken Forum','Ochre Vault','Bell Court','Mosaic Deep','Granite Throat','Cistern Row','Kings Walk','Dust Library','Iron Garden','Last Arcade','Dawn Throne'][i],par:75+i*7,seed:1337+i*7919}));
@@ -47,97 +47,100 @@ function rr(x,y,w,h,r,fill,stroke){ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(f
 function txt(s,x,y,size,color='#3a2410',align='left',weight=900){ctx.fillStyle=color;ctx.font=weight+' '+size+'px Arial, sans-serif';ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(s,x,y)}
 function fmt(t){t=Math.max(0,Math.ceil(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
 function draw(){
- ctx.fillStyle='#f3e2b3';ctx.fillRect(0,0,W,H);
- // parchment speckles
- const r=rng(42);ctx.fillStyle='rgba(160,110,50,.18)';for(let i=0;i<260;i++)ctx.fillRect(r()*W,r()*H,3,3);
- // TOP HUD
- rr(16,12,1504,84,14,'#7a3b12','#3a2410');rr(24,20,1488,68,10,'#f7d774');
- txt('SHIFTING STONE LABYRINTH',40,42,34,'#5a2405');txt('WALLS MOVE EVERY 8 STEPS · ROTATING GATES',40,74,17,'#8a4a12');
+ // dark indigo void background + stars
+ const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0d1233');bg.addColorStop(1,'#070a1e');
+ ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ const sr=rng(7);for(let i=0;i<160;i++){ctx.fillStyle='rgba(160,200,255,'+(0.25+sr()*0.6)+')';ctx.fillRect(sr()*W,sr()*H,2,2)}
  const m=MAZES[level],mapPct=Math.min(100,Math.round(explored.size/85*100));
- const stats=[['MAZE',(level+1)+' / 20'],['TIME',fmt(timeLeft)],['PAR',fmt(m.par)],['STEPS',steps],['SCORE',score.toLocaleString()],['MAP',mapPct+'%']];
- stats.forEach(([k,v],i)=>{const x=650+i*142;rr(x,24,132,60,10,i===1?'#c0392b':'#fff3cf','#7a3b12');txt(k,x+66,40,14,i===1?'#fff':'#8a4a12','center');txt(v,x+66,66,26,i===1?'#fff':'#3a2410','center')});
- // maze floor + walls
- rr(OX-8,OY-8,COLS*CW+16,ROWS*CH+16,16,'#8a5a24','#3a2410');
+ const path=bfs(player.x,player.y,exit.x,exit.y);
+ const rivalDist=bfs(rival.x,rival.y,exit.x,exit.y).length-1,myDist=path.length-1;
+ const got=shards.filter(s=>s.got).length;
+ // TOP HUD strip — small label over BIG number
+ rr(12,10,1256,72,14,'#141b45','#3d4fa8');
+ txt('VOIDSHIFT LABYRINTH',30,32,27,'#e8ecff');txt('WALLS MOVE EVERY 8 STEPS · ROTATING GATES',30,60,14,'#8fd8ff');
+ const stats=[['TIME',fmt(timeLeft),'#ff5a5a'],['PAR',fmt(m.par),'#e8ecff'],['STEPS',steps,'#e8ecff'],['SCORE',score.toLocaleString(),'#ffd23f'],['SHARDS',got+' / 9','#ffd23f'],['COMBO','x'+combo,'#2ee6c8']];
+ stats.forEach(([k,v,c],i)=>{const x=520+i*122;txt(k,x+55,28,13,'#8fa3e8','center');txt(v,x+55,58,32,c,'center')});
+ // MAZE — 875px wide (68% of frame), full height under HUD
+ rr(OX-6,OY-6,COLS*CW+12,ROWS*CH+12,14,'#1a2160','#4656c9');
  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const px=OX+x*CW,py=OY+y*CH;
-  if(grid[y][x]){ctx.fillStyle=(x+y)%2?'#9c5a24':'#a8682c';ctx.fillRect(px,py,CW,CH);ctx.fillStyle='#c98a45';ctx.fillRect(px+3,py+3,CW-6,10);ctx.strokeStyle='#5f3410';ctx.lineWidth=2;ctx.strokeRect(px+1,py+1,CW-2,CH-2);
-   ctx.fillStyle='rgba(60,30,5,.35)';ctx.fillRect(px+6,py+CH-9,CW-12,4)}
-  else{ctx.fillStyle=explored.has(x+','+y)?'#ffe9a8':'#f7dc9a';ctx.fillRect(px,py,CW,CH);ctx.strokeStyle='rgba(150,100,40,.35)';ctx.lineWidth=1;ctx.strokeRect(px,py,CW,CH);
-   if(explored.has(x+','+y)){ctx.fillStyle='rgba(230,126,34,.5)';ctx.beginPath();ctx.arc(px+CW/2,py+CH/2,5,0,7);ctx.fill()}}}
- // path hint dotted to exit
- const path=bfs(player.x,player.y,exit.x,exit.y);ctx.fillStyle='rgba(192,57,43,.75)';
- path.slice(1,14).forEach((p,i)=>{ctx.beginPath();ctx.arc(OX+p.x*CW+CW/2,OY+p.y*CH+CH/2,4,0,7);ctx.fill()});
- // shards
- for(const s of shards)if(!s.got){const px=OX+s.x*CW+CW/2,py=OY+s.y*CH+CH/2;ctx.save();ctx.translate(px,py);ctx.rotate(.6);ctx.fillStyle='#f39c12';ctx.strokeStyle='#7a3b12';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,-15);ctx.lineTo(11,0);ctx.lineTo(0,15);ctx.lineTo(-11,0);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()}
- // rotating gates + shifting blocks
+  if(grid[y][x]){ctx.fillStyle=(x+y)%2?'#2b2f6e':'#32377d';ctx.fillRect(px,py,CW,CH);
+   ctx.fillStyle='#5a6be0';ctx.fillRect(px+2,py+2,CW-4,5);
+   ctx.fillStyle='rgba(46,230,200,.20)';ctx.fillRect(px+2,py+CH-6,CW-4,3);
+   ctx.strokeStyle='#141a4d';ctx.lineWidth=2;ctx.strokeRect(px+1,py+1,CW-2,CH-2)}
+  else{ctx.fillStyle=explored.has(x+','+y)?'#1d3a5f':'#10163c';ctx.fillRect(px,py,CW,CH);
+   ctx.strokeStyle='rgba(90,110,220,.28)';ctx.lineWidth=1;ctx.strokeRect(px,py,CW,CH);
+   if(explored.has(x+','+y)){ctx.fillStyle='rgba(46,230,200,.75)';ctx.beginPath();ctx.arc(px+CW/2,py+CH/2,4,0,7);ctx.fill()}}}
+ // dotted route hint to EXIT
+ ctx.fillStyle='rgba(255,210,63,.9)';
+ path.slice(1,14).forEach(p=>{ctx.beginPath();ctx.arc(OX+p.x*CW+CW/2,OY+p.y*CH+CH/2,4,0,7);ctx.fill()});
+ // sun shards — gold diamonds with glow
+ for(const s of shards)if(!s.got){const px=OX+s.x*CW+CW/2,py=OY+s.y*CH+CH/2;
+  ctx.save();ctx.shadowColor='#ffd23f';ctx.shadowBlur=14;ctx.translate(px,py);ctx.rotate(.6);
+  ctx.fillStyle='#ffd23f';ctx.strokeStyle='#fff3b0';ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(0,-14);ctx.lineTo(10,0);ctx.lineTo(0,14);ctx.lineTo(-10,0);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()}
+ // rotating gates
  for(const g of gates){const px=OX+g.x*CW,py=OY+g.y*CH,open=(g.phase===0)===gateOpen;
   ctx.save();ctx.translate(px+CW/2,py+CH/2);ctx.rotate((open?0.2:1.35)+anim*0.8);
-  ctx.fillStyle=open?'#27ae60':'#c0392b';ctx.strokeStyle='#3a2410';ctx.lineWidth=3;
-  ctx.fillRect(-19,-7,38,14);ctx.strokeRect(-19,-7,38,14);ctx.beginPath();ctx.arc(0,0,8,0,7);ctx.fillStyle='#f7d774';ctx.fill();ctx.stroke();ctx.restore();
-  txt(open?'OPEN':'SHUT',px+CW/2,py+CH-6,10,open?'#145a32':'#922b21','center')}
+  ctx.shadowColor=open?'#2ee66b':'#ff5a5a';ctx.shadowBlur=12;
+  ctx.fillStyle=open?'#2ee66b':'#ff5a5a';ctx.strokeStyle='#0a0e2a';ctx.lineWidth=3;
+  ctx.fillRect(-19,-7,38,14);ctx.strokeRect(-19,-7,38,14);
+  ctx.beginPath();ctx.arc(0,0,8,0,7);ctx.fillStyle='#ffd23f';ctx.fill();ctx.stroke();ctx.restore();
+  txt(open?'OPEN':'SHUT',px+CW/2,py+CH-5,10,open?'#2ee66b':'#ff8a8a','center')}
+ // shift blocks
  for(const s of shifts){const px=OX+s.x*CW,py=OY+s.y*CH,active=(s.phase===0)===gateOpen;
-  if(active){ctx.fillStyle='#6c3483';ctx.strokeStyle='#2e1040';ctx.lineWidth=3;rr(px+4,py+4,CW-8,CH-8,7,'#6c3483','#2e1040');txt('⇄',px+CW/2,py+CH/2,24,'#fff','center')}
-  else{ctx.strokeStyle='#6c3483';ctx.setLineDash([5,4]);ctx.lineWidth=3;ctx.strokeRect(px+6,py+6,CW-12,CH-12);ctx.setLineDash([])}}
- // exit dawn door
- const ex=OX+exit.x*CW,ey=OY+exit.y*CH;rr(ex-4,ey-10,CW+8,CH+14,9,'#f39c12','#7a3b12');
- txt('EXIT',ex+CW/2,ey-2,16,'#5a2405','center');txt('☀',ex+CW/2,ey+20,26,'#fff','center');
- // rival + player BIG heroes with name pills (readable at 768x480 thumbnail)
- hero(rival.x,rival.y,'#922b21','#f5b041','K');namePill(rival.x,rival.y,'KORVAK','#922b21');
- hero(player.x,player.y,'#1a5276','#f7d774','YOU');namePill(player.x,player.y,'YOU','#1a5276');
- // LEFT PANEL — rival watch + gates + legend (HUD 4th side)
- const rivalDist0=bfs(rival.x,rival.y,exit.x,exit.y).length-1,myDist0=path.length-1;
+  if(active){rr(px+3,py+3,CW-6,CH-6,7,'#8b3fd9','#d8b4ff');txt('⇄',px+CW/2,py+CH/2+1,22,'#fff','center')}
+  else{ctx.strokeStyle='#8b3fd9';ctx.setLineDash([5,4]);ctx.lineWidth=3;ctx.strokeRect(px+5,py+5,CW-10,CH-10);ctx.setLineDash([])}}
+ // EXIT — gold gate + light beam + in-scene label, kept fully inside frame
+ const ex=OX+exit.x*CW,ey=OY+exit.y*CH;
+ const beam=ctx.createLinearGradient(0,ey-150,0,ey+CH);beam.addColorStop(0,'rgba(255,210,63,0)');beam.addColorStop(1,'rgba(255,210,63,.55)');
+ ctx.fillStyle=beam;ctx.fillRect(ex+4,ey-150,CW-8,150+CH);
+ ctx.save();ctx.shadowColor='#ffd23f';ctx.shadowBlur=20;rr(ex-3,ey-4,CW+6,CH+8,8,'#ffd23f','#fff3b0');ctx.restore();
+ txt('☀',ex+CW/2,ey+CH/2+1,26,'#5a3605','center');
+ rr(ex-88,ey-40,84,28,14,'#ffd23f','#fff3b0');txt('EXIT ▶',ex-46,ey-25,19,'#3a2200','center');
+ // heroes — small but glowing ring + beam + name pill inside scene
+ hero(rival.x,rival.y,'#c22e3a','#ff8a8a');namePill(rival.x,rival.y,'KORVAK','#c22e3a');
+ hero(player.x,player.y,'#0e7fb8','#2ee6c8');namePill(player.x,player.y,'YOU','#0e7fb8');
+ // crisis headline — yellow, over the maze
+ if(msgT>0){const w=Math.max(430,msg.length*24+70);rr(OX+437-w/2,OY+12,w,58,14,'rgba(10,8,0,.88)','#ffd23f');
+  txt('⚠ '+msg,OX+437,OY+42,34,'#ffd23f','center')}
+ // RIGHT PANEL (27% of frame) — minimap + % CHARTED + rival race
+ const rx=908;rr(rx,90,360,606,16,'#141b45','#4656c9');
+ txt('MAZE '+(level+1)+' / 20',rx+20,120,26,'#e8ecff');txt(m.name.toUpperCase(),rx+20,148,17,'#8fd8ff');
+ // minimap
+ const mmx=rx+20,mmy=164,mmw=320,mmh=218,mcw=mmw/COLS,mch=mmh/ROWS;
+ rr(mmx-4,mmy-4,mmw+8,mmh+8,10,'#0a0e2a','#3d4fa8');
+ for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){ctx.fillStyle=grid[y][x]?'#3a4090':explored.has(x+','+y)?'#2ee6c8':'#1a2160';
+  ctx.fillRect(mmx+x*mcw,mmy+y*mch,mcw-0.5,mch-0.5)}
+ ctx.fillStyle='#ffd23f';ctx.fillRect(mmx+exit.x*mcw-3,mmy+exit.y*mch-3,9,9);
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(mmx+player.x*mcw+mcw/2,mmy+player.y*mch+mch/2,5,0,7);ctx.fill();
+ ctx.fillStyle='#ff5a5a';ctx.beginPath();ctx.arc(mmx+rival.x*mcw+mcw/2,mmy+rival.y*mch+mch/2,5,0,7);ctx.fill();
+ txt(mapPct+'%',rx+180,432,58,'#2ee6c8','center');txt('CHARTED',rx+180,468,17,'#8fa3e8','center');
+ rr(rx+16,486,328,86,12,'#2a1030','#c22e3a');
+ txt('⚔ KORVAK  '+rivalDist+' tiles',rx+32,512,24,'#ff8a8a');
+ txt('YOU  '+myDist+' tiles · '+(myDist<rivalDist?'LEADING ✓':'BEHIND!'),rx+32,546,22,myDist<rivalDist?'#2ee66b':'#ffd23f');
  const gatesOpen=gates.filter(g=>(g.phase===0)===gateOpen).length;
- rr(16,108,176,720,16,'#fff3cf','#7a3b12');
- txt('RIVAL WATCH',104,136,21,'#922b21','center');
- rr(28,152,152,150,12,'#fdebd0','#c0392b');
- portrait(104,196,'#922b21','#f5b041');
- txt('KORVAK',104,244,26,'#922b21','center');txt('racing to EXIT',104,272,16,'#8a4a12','center');
- txt(rivalDist0+' tiles',104,332,34,'#922b21','center');txt('KORVAK to EXIT',104,362,15,'#8a4a12','center');
- txt(myDist0+' tiles',104,404,34,'#1a5276','center');txt('YOU to EXIT',104,434,15,'#8a4a12','center');
- rr(28,452,152,44,10,myDist0<rivalDist0?'#27ae60':'#c0392b','#3a2410');
- txt(myDist0<rivalDist0?'YOU LEAD ✓':'BEHIND!',104,475,22,'#fff','center');
- txt('ROTATING GATES',104,528,18,'#5a2405','center');
- txt(gatesOpen+' OPEN · '+(gates.length-gatesOpen)+' SHUT',104,556,19,gatesOpen?'#145a32':'#922b21','center');
- txt('phase '+(gateOpen?'A':'B')+' · flip in '+shiftIn,104,582,16,'#8a4a12','center');
- txt('SHARDS '+(shards.filter(s=>s.got).length)+' / 9',104,622,21,'#5a2405','center');
- txt('COMBO x'+combo,104,650,21,'#5a2405','center');
- txt('LEGEND',104,692,17,'#8a4a12','center');
- txt('◆ sun shard',104,720,16,'#3a2410','center');txt('⇄ shift block',104,746,16,'#3a2410','center');
- txt('☀ EXIT door',104,772,16,'#3a2410','center');txt('— your trail',104,798,16,'#3a2410','center');
- // centre moment banner
- if(msgT>0){rr(348,392,620,74,16,'rgba(90,36,5,.93)','#f7d774');txt(msg,658,430,38,'#ffe9a8','center')}
- // RIGHT PANEL
- const rx=1128;rr(rx,108,384,720,16,'#fff3cf','#7a3b12');
- txt('MAZE '+(level+1)+' — '+m.name.toUpperCase(),rx+20,140,24,'#5a2405');
- txt('OBJECTIVE',rx+20,178,16,'#8a4a12');txt('Reach the EXIT before KORVAK.',rx+20,206,20);txt('Walls shift every 8 steps.',rx+20,234,20);
- const rivalDist=bfs(rival.x,rival.y,exit.x,exit.y).length-1,myDist=path.length-1;
- rr(rx+16,258,352,104,12,'#fdebd0','#c0392b');txt('⚔ RIVAL: KORVAK',rx+32,284,24,'#922b21');
- txt(rivalDist+' tiles to EXIT · racing now',rx+32,316,20);txt('YOU: '+myDist+' tiles · '+(myDist<rivalDist?'LEADING ✓':'BEHIND — HURRY!'),rx+32,344,20,myDist<rivalDist?'#145a32':'#922b21');
- rr(rx+16,378,352,92,12,shiftIn===1?'#c0392b':'#f7d774','#7a3b12');
- txt('⇄ NEXT WALL SHIFT',rx+32,404,20,shiftIn===1?'#fff':'#5a2405');txt('in '+shiftIn+' step'+(shiftIn===1?'':'s')+' · gates '+(gateOpen?'A OPEN':'B OPEN'),rx+32,438,26,shiftIn===1?'#fff':'#3a2410');
- txt('MAP FILLED  '+mapPct+'%',rx+20,500,22);rr(rx+20,518,344,24,12,'#e8d5a8','#7a3b12');rr(rx+20,518,344*mapPct/100,24,12,'#e67e22');
- const got=shards.filter(s=>s.got).length;
- txt('◆ SUN SHARDS  '+got+' / 9',rx+20,578,22);txt('★ COMBO  x'+combo+'    SCORE '+score.toLocaleString(),rx+20,612,20);
- txt('20 MAZES',rx+20,656,18,'#8a4a12');
- for(let i=0;i<20;i++){const x=rx+20+(i%10)*35,y=682+Math.floor(i/10)*38;rr(x,y,30,30,7,i<level?'#27ae60':i===level?'#f39c12':'#e8d5a8','#7a3b12');txt(i+1,x+15,y+16,14,i<=level?'#fff':'#8a4a12','center')}
- txt('LEGEND  ◆ shard  ⇄ shift block',rx+20,782,17);txt('green gate open · red gate shut',rx+20,806,17);
- // BOTTOM tools
- rr(16,844,1504,100,14,'#7a3b12','#3a2410');rr(24,852,1488,84,10,'#fff3cf');
- txt('← ↑ ↓ → / WASD  MOVE',48,878,24,'#5a2405');txt('SPACE wait a step · R restart maze · N next maze · click a tile to step',48,914,19,'#8a4a12');
- txt('TIME '+fmt(timeLeft)+' / PAR '+fmt(m.par),1180,878,28,timeLeft<15?'#c0392b':'#5a2405');
- txt(won?'MAZE CLEAR — press N':'Beat KORVAK to the dawn door!',1180,914,19,'#8a4a12');
+ rr(rx+16,584,328,52,12,shiftIn===1?'#c22e3a':'#1a2160','#4656c9');
+ txt('⇄ SHIFT IN '+shiftIn+' · GATES '+gatesOpen+' OPEN',rx+180,611,21,'#fff','center');
+ txt('◆ SHARDS '+got+'/9    ★ COMBO x'+combo,rx+180,662,21,'#ffd23f','center');
+ // BOTTOM tool strip + feature footer
+ rr(12,704,1256,84,14,'#141b45','#3d4fa8');
+ const tools=[['⬆⬇⬅➡','MOVE'],['SPACE','WAIT 1 STEP'],['R','RESTART'],['N','NEXT MAZE'],['◆ '+got+'/9','SHARDS'],['⇄ '+gatesOpen+'/'+gates.length,'GATES OPEN']];
+ tools.forEach(([a,b],i)=>{const x=28+i*150;rr(x,714,138,44,10,'#1a2160','#4656c9');
+  txt(a,x+69,730,19,'#e8ecff','center');txt(b,x+69,750,12,'#8fa3e8','center')});
+ txt('20 MAZES · ROTATING GATES · 9 SHARDS PER MAZE · TIMED RUNS',640,776,17,'#8fd8ff','center');
 }
 function portrait(px,py,body,trim){
- ctx.fillStyle=body;ctx.strokeStyle='#2b1605';ctx.lineWidth=4;ctx.beginPath();ctx.arc(px,py-12,22,0,7);ctx.fill();ctx.stroke();
- rr(px-24,py+6,48,28,10,body,'#2b1605');ctx.fillStyle=trim;ctx.fillRect(px-24,py+14,48,8);
+ ctx.fillStyle=body;ctx.strokeStyle='#0a0e2a';ctx.lineWidth=4;ctx.beginPath();ctx.arc(px,py-12,22,0,7);ctx.fill();ctx.stroke();
+ rr(px-24,py+6,48,28,10,body,'#0a0e2a');ctx.fillStyle=trim;ctx.fillRect(px-24,py+14,48,8);
  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(px-8,py-15,5,0,7);ctx.arc(px+8,py-15,5,0,7);ctx.fill();
- ctx.fillStyle='#2b1605';ctx.beginPath();ctx.arc(px-8,py-15,2.6,0,7);ctx.arc(px+8,py-15,2.6,0,7);ctx.fill()}
+ ctx.fillStyle='#0a0e2a';ctx.beginPath();ctx.arc(px-8,py-15,2.6,0,7);ctx.arc(px+8,py-15,2.6,0,7);ctx.fill()}
 function hero(x,y,body,trim,label){const px=OX+x*CW+CW/2,py=OY+y*CH+CH/2;
  // glow ring so the hero pops at thumbnail size
  ctx.strokeStyle=trim;ctx.lineWidth=5;ctx.beginPath();ctx.arc(px,py,27,0,7);ctx.stroke();
- ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(px,py+26,24,8,0,0,7);ctx.fill();
- portrait(px,py,body,trim)}
+ ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(px,py+22,20,7,0,0,7);ctx.fill();
+ ctx.save();ctx.translate(px,py);ctx.scale(.72,.72);ctx.translate(-px,-py);portrait(px,py,body,trim);ctx.restore()}
 function namePill(x,y,label,color){const px=OX+x*CW+CW/2,py=OY+y*CH-16,w=label.length*13+22;
- rr(px-w/2,py-15,w,30,15,color,'#fff3cf');txt(label,px,py+1,19,'#fff','center')}
+ rr(px-w/2,py-15,w,30,15,color,'#e8ecff');txt(label,px,py+1,19,'#fff','center')}
 // staging: frame 1 is a live crisis, never a title screen
 gen(level);
 function stage(kind){
@@ -149,7 +152,10 @@ function stage(kind){
  route.slice(0,upto).forEach(p=>explored.add(p.x+','+p.y));
  player=route[Math.max(0,upto-1)]||{x:1,y:1};steps=upto+17;shiftIn=kind===2?4:1;
  shards.forEach((s,i)=>s.got=i<5);combo=6;score=12480;timeLeft=kind===3?18:47;elapsed=MAZES[level].par-timeLeft;
- const rr2=bfs(1,15,exit.x,exit.y);rival=rr2[Math.min(rr2.length-4,Math.floor(rr2.length*0.62))]||rival;
+ const rr2=bfs(1,15,exit.x,exit.y);let ri=Math.min(rr2.length-4,Math.floor(rr2.length*0.62));
+ const okR=q=>q.y>=4&&Math.abs(q.x-player.x)+Math.abs(q.y-player.y)>=7;
+ if(!okR(rr2[ri])){let best=ri,bd=1e9;rr2.forEach((q,i)=>{if(okR(q)&&Math.abs(i-ri)<bd){bd=Math.abs(i-ri);best=i}});ri=best}
+ rival=rr2[ri]||rival;
  msg=kind===2?'THE WALLS JUST MOVED!':kind===3?'EXIT IN 3 TILES!':'WALLS MOVE IN 1 STEP!';msgT=99;anim=kind===2?0.7:0;
  if(kind===2)gateOpen=false;
  draw();window.__shotReady=true;
