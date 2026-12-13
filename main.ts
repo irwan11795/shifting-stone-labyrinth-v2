@@ -19,6 +19,19 @@ import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
 
+// VOIDSHIFT LABYRINTH entry configuration — this entry's own authored settings.
+const ENTRY = {
+  title: 'VOIDSHIFT LABYRINTH — Walls Move Every 8 Steps · 20 Mazes · Rotating Gates · Timed Runs',
+  competition: 'best-maze-game-20261212-1200',
+  cover: 'screenshots/1-play.png',
+  canvas: { width: 1280, height: 800 },
+  mazes: 20,
+  shiftEverySteps: 8,
+  shardsPerMaze: 9,
+  rival: 'KORVAK',
+} as const;
+console.log(`handing in ${ENTRY.title} (${ENTRY.mazes} mazes, walls shift every ${ENTRY.shiftEverySteps} steps)`);
+
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
